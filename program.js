@@ -1,7 +1,7 @@
 /*
  * SCHEDA PERSONALE · Ipertrofia · rotazione A → B → C
- * Profilo: uomo, 32 anni, 180 cm, 73 kg · rientro dopo mesi di stop
- * Punti carenti: petto, braccia, gambe · niente squat · circa 75 minuti a seduta, recuperi pieni senza superserie
+ * Rientro dopo uno stop · priorità: petto, braccia, gambe · niente squat
+ * Circa 75 minuti a seduta, recuperi pieni senza superserie
  *
  * La rotazione non è legata ai giorni della settimana: fai sempre l'allenamento
  * successivo a quello dell'ultima volta (A, B, C, A, ...). Ideale 3 volte a settimana;
@@ -75,7 +75,7 @@ window.PROGRAM = {
           notes: "Alla macchina la tecnica è guidata. Se non c'è, fai la pressa con i piedi bassi e stretti sulla pedana. Scendi in profondità." },
         { id: "leg-extension-c", name: "Leg extension", muscle: "Quadricipiti", sets: 2, reps: [12, 15], rir: 0, rest: 120, inc: 2.5, technique: "normal", img: "Leg_Extensions",
           notes: "Ultima serie fino al cedimento." },
-        { id: "leg-curl-seduto-c", name: "Leg curl seduto", muscle: "Femorali", sets: 2, reps: [12, 15], rir: 0, rest: 120, inc: 2.5, technique: "normal", img: "Seated_Leg_Curl",
+        { id: "leg-curl-seduto-c", name: "Leg curl seduto", muscle: "Femorali", sets: 3, reps: [12, 15], rir: 0, rest: 120, inc: 2.5, technique: "normal", img: "Seated_Leg_Curl",
           notes: "Rispetto all'allenamento B: più ripetizioni e ultima serie fino al cedimento. Busto in avanti per allungare di più il femorale." },
         { id: "lat-presa-neutra", name: "Lat machine presa stretta (triangolo)", muscle: "Dorso", sets: 3, reps: [8, 12], rir: 1, rest: 120, inc: 2.5, technique: "normal", img: "V-Bar_Pulldown",
           notes: "Con il triangolo i palmi si guardano (presa neutra): è la più comoda per i polsi e permette più escursione della presa larga. Allunga bene in alto, tira portando i gomiti verso i fianchi." },

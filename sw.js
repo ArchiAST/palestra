@@ -1,6 +1,6 @@
 // Offline: prova prima la rete (così vedi subito gli aggiornamenti);
 // se non c'è segnale o è troppo lento, usa la copia salvata.
-const CACHE = 'palestra-v15';
+const CACHE = 'palestra-v16';
 const TIMEOUT = 2500;
 
 // legge la scheda per salvare in anticipo anche le foto degli esercizi
