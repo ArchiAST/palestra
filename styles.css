@@ -306,3 +306,34 @@ button, input, select { font: inherit; color: inherit; }
 .chal-row .small { margin: 4px 0 0; }
 .fill.go { background: var(--accent); }
 .chal-past { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); text-transform: capitalize; }
+
+/* scala guidata: schermo intero, leggibile da lontano */
+.guide { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; align-items: center;
+  padding: calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 24px); text-align: center; user-select: none; touch-action: manipulation; }
+.guide[hidden] { display: none; }
+.g-top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; text-align: left; }
+.g-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; margin-top: 22px; }
+.g-steps i { font-style: normal; height: 48px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 20px; border: 1px solid var(--line); color: var(--muted); }
+.g-steps i.ok { background: var(--hold); border-color: var(--hold); color: #06101f; }
+.g-steps i.now { border: 3px solid var(--accent); color: var(--text); }
+.g-label { margin-top: auto; font-size: 30px; font-weight: 800; letter-spacing: .04em; }
+.g-big { font-size: min(52vw, 260px); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0 auto; }
+.g-big small { font-size: .3em; color: var(--muted); }
+.g-hint { color: var(--muted); font-size: 14px; }
+.g-work .g-label, .g-work .g-big { color: var(--accent); }
+.g-pause .g-label, .g-pause .g-big { color: var(--hold); }
+.g-switch .g-label, .g-switch .g-big { color: var(--down); }
+.guide.paused .g-big, .guide.paused .g-label { color: var(--muted); }
+.lad-auto { min-height: 68px; font-size: 20px; width: 100%; }
+.lad-tempo { display: flex; align-items: center; gap: 8px; }
+.lad-tempo span { flex: 1; font-size: 14px; color: var(--muted); }
+.lad-tempo .btn { min-width: 48px; font-size: 20px; }
+.lad-or { margin: 4px 0 -4px; }
+.lad .lad-go { min-height: 56px; font-size: 18px; background: transparent; color: var(--text); border-color: var(--line); }
+.lad-steps.review button { height: 56px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-weight: 800; font-size: 20px; display: grid; place-items: center; line-height: 1; }
+.lad-steps.review button small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.lad-steps.review button.ok { background: var(--hold); color: #06101f; }
+.lad-steps.review button.ok small { color: #06101f; }
+.lad-steps.review button.miss { background: var(--down); color: #1a0d02; }
+.lad-steps.review button.skip { opacity: .4; }
+.lad-steps.review { margin: 16px 0; }

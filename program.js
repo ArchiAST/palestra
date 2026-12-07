@@ -11,6 +11,7 @@
  *   id, name, muscle, sets, reps [min, max], rir, rest (s), inc (kg)
  *   technique "normal" | "ladder" (scala ascendente) | "drop" | "myo" | "partials"
  *   ladder    gradini della scala (es. [3,4,5,6,7]) · cycles: cicli · miniRest: pausa tra i gradini (s)
+ *   unilateral  true = un braccio alla volta (la scala guidata alterna sinistro e destro)
  *   img       nome delle foto in img/ (<img>-0.jpg partenza, <img>-1.jpg arrivo)
  *   notes     indicazioni di esecuzione
  */
@@ -81,8 +82,8 @@ window.PROGRAM = {
           notes: "Con il triangolo i palmi si guardano (presa neutra): è la più comoda per i polsi e permette più escursione della presa larga. Allunga bene in alto, tira portando i gomiti verso i fianchi." },
         { id: "pec-deck", name: "Pectoral machine (pec deck)", muscle: "Petto", sets: 3, reps: [10, 15], rir: 1, rest: 120, inc: 2.5, technique: "normal", img: "Butterfly",
           notes: "Apri fino al massimo allungamento comodo, un secondo di pausa con il petto allungato, poi chiudi." },
-        { id: "curl-cavo", name: "Curl al cavo a un braccio", muscle: "Bicipiti", sets: 2, cycles: 2, ladder: [3, 4, 5, 6, 7], miniRest: 15, reps: [3, 7], rir: 0, rest: 120, inc: 1.25, technique: "ladder", img: "Standing_One-Arm_Cable_Curl",
-          notes: "Scala ascendente: fai ogni gradino con un braccio e subito con l'altro, poi parte la pausa. Mettiti di spalle al cavo con il braccio dietro il corpo (curl bayesian): bicipite allungato all'inizio del movimento." },
+        { id: "curl-cavo", name: "Curl al cavo a un braccio", muscle: "Bicipiti", unilateral: true, sets: 2, cycles: 2, ladder: [3, 4, 5, 6, 7], miniRest: 15, reps: [3, 7], rir: 0, rest: 120, inc: 1.25, technique: "ladder", img: "Standing_One-Arm_Cable_Curl",
+          notes: "Scala ascendente: ogni gradino prima con il sinistro e subito con il destro, poi parte la pausa (nella scala guidata il doppio bip ti dice quando cambiare braccio). Mettiti di spalle al cavo con il braccio dietro il corpo (curl bayesian): bicipite allungato all'inizio del movimento." },
         { id: "dip-machine", name: "Dip alla macchina", muscle: "Tricipiti", sets: 3, reps: [8, 12], rir: 1, rest: 120, inc: 2.5, technique: "normal", img: "Dip_Machine",
           notes: "Busto dritto per caricare i tricipiti più del petto. Distendi completamente." }
       ]
