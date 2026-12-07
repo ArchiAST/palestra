@@ -35,7 +35,7 @@
   // quanto vale ogni tipo di serie nel conteggio delle serie allenanti:
   // un ciclo di scala (5 mini-serie) vale circa 2 serie normali
   const SET_EQ = { work: 1, myo: 1, drop: 0, ladder: 0.4 };
-  const setEq = sets => sets.reduce((n, x) => n + (x.done ? (SET_EQ[x.type] ?? 1) : 0), 0);
+  const setEq = sets => sets.reduce((n, x) => n + (x.done ? (x.arm ? 0.2 : SET_EQ[x.type] ?? 1) : 0), 0);
   const fmtN = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
   /* ---------- stato ---------- */
@@ -128,6 +128,11 @@
     return h.slice(0, 3).every(x => x.best <= before * 1.01);
   }
   const LADDER = ex => ex.ladder || [3, 4, 5, 6, 7];
+  // un braccio alla volta: ogni ciclo diventa 2 blocchi (sinistro, poi destro), ognuno con la sua scala completa
+  const BLOCKS = ex => (ex.cycles || 2) * (ex.unilateral ? 2 : 1);
+  const SWITCH = 10; // secondi per passare la maniglia all'altro braccio
+  const cycName = (sets, c) => { const x = sets.find(s => s.cyc === c); return x?.arm ? `Ciclo ${Math.ceil(c / 2)} · ${x.arm.toLowerCase()}` : `Ciclo ${c}`; };
+  const cycShort = (sets, c) => { const x = sets.find(s => s.cyc === c); return x?.arm ? `${Math.ceil(c / 2)}° ${x.arm === 'Sinistro' ? 'Sx' : 'Dx'}` : `Ciclo ${c}`; };
   // dopo più di 3 settimane senza fare l'esercizio la forza cala un po': si riparte più leggeri
   function comeback(ex, last) {
     const weeks = (Date.now() - last.date) / (7 * DAY);
@@ -138,8 +143,10 @@
     return { w: nw, reps: last.work[0].r, why: `Non fai questo esercizio da ${Math.round(weeks)} settimane: riparti da ${kg(nw)} kg (${kg(r2(nw - w))} kg) per riprendere la mano. In 2–3 sedute torni ai carichi di prima.` };
   }
   function suggestLadder(ex, h) {
-    const steps = LADDER(ex), cycles = ex.cycles || 2, inc = ex.inc || 2.5;
-    const total = steps.reduce((a, b) => a + b, 0) * cycles;
+    const steps = LADDER(ex), inc = ex.inc || 2.5;
+    // sedute registrate prima del "un braccio alla volta" non hanno il braccio: si confrontano con lo schema di allora
+    const blocks = h[0] && ex.unilateral && !h[0].work.some(x => x.arm) ? (ex.cycles || 2) : BLOCKS(ex);
+    const total = steps.reduce((a, b) => a + b, 0) * blocks;
     const range = `${steps[0]}→${steps[steps.length - 1]}`;
     if (!h.length) {
       return { w: null, reps: range, status: 'new', why: `Prima volta: scegli un peso con cui faresti 12–15 ripetizioni in una serie normale. Le ultime mini-serie del secondo ciclo devono essere durissime.` };
@@ -150,11 +157,11 @@
     const sets = last.work;
     const w = sets[0].w;
     const done = sets.reduce((n, x) => n + x.r, 0);
-    const complete = sets.length >= steps.length * cycles && sets.every(x => x.r >= (x.tr ?? 0));
+    const complete = sets.length >= steps.length * blocks && sets.every(x => x.r >= (x.tr ?? 0));
     let out;
     if (complete) {
       const nw = r2(w + inc);
-      out = { w: nw, reps: range, status: 'up', why: `Hai completato tutti e ${cycles} i cicli (${total} ripetizioni): sali a ${kg(nw)} kg.` };
+      out = { w: nw, reps: range, status: 'up', why: `Hai completato tutti i gradini${ex.unilateral ? ' con entrambe le braccia' : ''} (${total} ripetizioni): sali a ${kg(nw)} kg.` };
     } else if (done < total * 0.4) {
       const nw = Math.max(0, r2(w - inc));
       out = nw === w
@@ -299,7 +306,11 @@
   function buildSets(ex) {
     const sets = [];
     if (ex.technique === 'ladder') {
-      for (let c = 1; c <= (ex.cycles || 2); c++) LADDER(ex).forEach(r => sets.push({ ...newSet('ladder'), tr: r, cyc: c }));
+      let k = 0;
+      for (let c = 1; c <= (ex.cycles || 2); c++) for (const arm of ex.unilateral ? ['Sinistro', 'Destro'] : [null]) {
+        k++;
+        LADDER(ex).forEach(r => sets.push({ ...newSet('ladder'), tr: r, cyc: k, ...(arm ? { arm } : {}) }));
+      }
     } else if (ex.technique === 'myo') {
       sets.push(newSet('work'));
       for (let i = 1; i < ex.sets; i++) sets.push(newSet('myo'));
@@ -407,8 +418,9 @@
       startTimer(ex.miniRest || 15, `Poi ${nxt.tr} ripetizioni`, ei);
     } else {
       const cycReps = sx.sets.filter(x => x.cyc === s.cyc && x.done).reduce((n, x) => n + x.r, 0);
-      toast(missed ? `Ciclo ${s.cyc} chiuso a ${cycReps} ripetizioni` : `Ciclo ${s.cyc} completato: ${cycReps} ripetizioni`);
-      startTimer(ex.rest, nxt ? `Recupero · poi ciclo ${nxt.cyc}` : 'Prossimo esercizio', nxt ? ei : null);
+      toast(`${cycName(sx.sets, s.cyc)}: ${missed ? 'chiuso a ' : ''}${cycReps} ripetizioni`);
+      if (nxt && ex.unilateral) startTimer(SWITCH, `Cambia braccio · ${nxt.arm.toLowerCase()}`, ei);
+      else startTimer(ex.rest, nxt ? `Recupero · poi ${cycName(sx.sets, nxt.cyc).toLowerCase()}` : 'Prossimo esercizio', nxt ? ei : null);
     }
     afterSet(sx, ei);
   }
@@ -458,14 +470,14 @@
     const w = ladderWeight(sx, sug);
     const started = sx.sets.some(x => x.type === 'ladder' && x.done);
     const cycles = [...new Set(sx.sets.map(x => x.cyc))];
-    const track = cycles.map(c => `<div class="lad-cyc"><span>Ciclo ${c}</span><div class="lad-steps">${sx.sets.filter(x => x.cyc === c).map(x =>
+    const track = cycles.map(c => `<div class="lad-cyc"><span>${cycShort(sx.sets, c)}</span><div class="lad-steps">${sx.sets.filter(x => x.cyc === c).map(x =>
       `<i class="${x.done ? (x.r < x.tr ? 'miss' : 'ok') : x.skip ? 'skip' : x === nxt ? 'now' : ''}">${x.done ? x.r : x.tr}</i>`).join('')}</div></div>`).join('');
     return `<div class="lad">
       <label class="lad-wrow"><span>Peso per tutta la scala</span>
         <input class="lad-w" inputmode="decimal" aria-label="Peso della scala in kg" value="${sx.lw != null ? esc(kg(sx.lw)) : ''}" placeholder="${w != null ? esc(kg(w)) : 'kg'}"><b>kg</b></label>
       ${track}
-      ${nxt ? `<button class="btn primary lad-auto" data-act="lad-auto">▶ Scala guidata · ciclo ${nxt.cyc}</button>
-        <div class="lad-tempo"><span>Ritmo <b>${fmtN(S.tempo)} s</b> a ripetizione${ex.unilateral ? ' · un braccio alla volta' : ''}</span>
+      ${nxt ? `<button class="btn primary lad-auto" data-act="lad-auto">▶ Scala guidata · ${ex.unilateral ? 'tutti i blocchi' : 'ciclo ' + nxt.cyc}</button>
+        <div class="lad-tempo"><span>Ritmo <b>${fmtN(S.tempo)} s</b> a ripetizione</span>
           <button class="btn small ghost" data-act="tempo" data-d="-0.5" aria-label="Ritmo più veloce">−</button><button class="btn small ghost" data-act="tempo" data-d="0.5" aria-label="Ritmo più lento">+</button></div>
         <p class="small muted lad-or">oppure a mano, un tocco per gradino:</p>` : ''}
       ${nxt
@@ -487,7 +499,7 @@
     o.connect(g).connect(audio.destination);
     o.start(t); o.stop(t + dur + 0.02);
   }
-  function guidedStart(ei) {
+  function guidedStart(ei, chain = null) {
     const sx = S.active.exercises[ei], ex = EX[sx.exId];
     const inp = document.querySelector(`.card[data-e="${ei}"] .lad-w`);
     const w = (inp ? num(inp.value) : null) ?? ladderWeight(sx, SUG[ex.id]);
@@ -497,19 +509,17 @@
     const first = ladderNext(sx);
     if (!first) return;
     const steps = sx.sets.filter(x => x.type === 'ladder' && x.cyc === first.cyc && !x.done && !x.skip);
-    const T = S.tempo, arms = ex.unilateral ? ['Sinistro', 'Destro'] : [null];
-    const seg = [{ k: 'ready', dur: 6 }];
+    const T = S.tempo;
+    const seg = [{ k: 'ready', dur: chain ? SWITCH : 6, arm: first.arm, sw: !!chain }];
     steps.forEach((st, i) => {
-      arms.forEach((arm, a) => {
-        if (a) seg.push({ k: 'switch', dur: 3, arm, st });
-        seg.push({ k: 'work', dur: st.tr * T, reps: st.tr, arm, st, last: a === arms.length - 1 });
-      });
+      seg.push({ k: 'work', dur: st.tr * T, reps: st.tr, arm: st.arm, st, last: true });
       if (i < steps.length - 1) seg.push({ k: 'pause', dur: ex.miniRest || 15, nextSt: steps[i + 1] });
     });
     S.timer = null; save(); updateTimer();
     unlockAudio(); wake();
-    G = { ei, cyc: first.cyc, seg, t0: performance.now(), pausedFor: 0, pausedAt: null, cur: -1, lastRep: 0, lastCount: null };
-    $('#guide').hidden = false;
+    G = { ei, cyc: first.cyc, cycs: [...(chain || []), first.cyc], seg, t0: performance.now(), pausedFor: 0, pausedAt: null, cur: -1, lastRep: 0, lastCount: null };
+    $('#guide').hidden = false; $('#guide').innerHTML = '';
+    document.body.classList.add('guiding');
     G.iv = setInterval(guidedTick, 50);
     guidedTick();
   }
@@ -526,7 +536,7 @@
       G.cur = i; G.lastRep = 0; G.lastCount = null;
       // suoni diversi per ogni fase: via (acuto lungo), cambio braccio (doppio), pausa (grave)
       if (sg.k === 'work') { tone(1320, 0.3, 0.5); buzz(250); }
-      if (sg.k === 'switch') { tone(660, 0.12, 0.4); tone(660, 0.12, 0.4, 0.18); buzz([80, 60, 80]); }
+      if (sg.k === 'ready' && sg.sw) { tone(660, 0.12, 0.4); tone(660, 0.12, 0.4, 0.18); buzz([80, 60, 80]); }
       if (sg.k === 'pause') { tone(520, 0.45, 0.45); buzz(120); }
     }
     if (sg.k === 'work') { // un bip a ogni ripetizione, più acuto sull'ultima
@@ -543,19 +553,32 @@
     Object.assign(st, { w: S.active.exercises[G.ei].lw, r: st.tr, rir: null, done: true, skip: false, t: Date.now() });
     save();
   }
+  // la schermata si costruisce una volta per blocco e poi si aggiornano solo testi e colori:
+  // ricrearla 20 volte al secondo faceva perdere i tocchi sul telefono (es. "Esci")
   function guidedDraw(sg, t, left) {
     const el = $('#guide'); if (!el || !G) return;
     const sx = S.active.exercises[G.ei], ex = EX[sx.exId];
     const steps = sx.sets.filter(x => x.type === 'ladder' && x.cyc === G.cyc);
+    if (!G.built) {
+      el.innerHTML = `<div class="g-top"><span class="g-title"></span><button class="g-exit" data-act="g-stop">✕ Esci</button></div>
+        <div class="g-steps">${steps.map(x => `<i>${x.tr}</i>`).join('')}</div>
+        <div class="g-mid"><div class="g-label"></div><div class="g-big"></div></div>
+        <div class="g-bar"><i></i></div>
+        <p class="g-hint"></p>`;
+      el.querySelector('.g-title').textContent = `${ex.name} · ${kg(sx.lw)} kg · ${cycName(sx.sets, G.cyc).toLowerCase()}`;
+      G.built = true;
+    }
     const cur = sg.st || sg.nextSt;
-    const big = sg.k === 'work' ? `${Math.min(sg.reps, Math.floor(t / S.tempo) + 1)}<small>/${sg.reps}</small>` : Math.ceil(left);
-    const label = sg.k === 'work' ? (sg.arm ? sg.arm.toUpperCase() : 'VAI') : sg.k === 'pause' ? `PAUSA · poi ${sg.nextSt.tr}` : sg.k === 'switch' ? `CAMBIA: ${sg.arm.toUpperCase()}` : 'PRONTO';
-    el.className = `guide g-${sg.k}${G.pausedAt ? ' paused' : ''}`;
-    el.innerHTML = `<div class="g-top"><span>${esc(ex.name)} · ${kg(sx.lw)} kg · ciclo ${G.cyc}</span><button class="btn small ghost" data-act="g-stop">Esci</button></div>
-      <div class="g-steps">${steps.map(x => `<i class="${x.done ? 'ok' : x === cur ? 'now' : ''}">${x.tr}</i>`).join('')}</div>
-      <div class="g-label">${G.pausedAt ? 'IN PAUSA' : esc(label)}</div>
-      <div class="g-big">${big}</div>
-      <p class="g-hint">${G.pausedAt ? 'Tocca lo schermo per riprendere' : 'Tocca un punto qualsiasi per mettere in pausa'}</p>`;
+    const paused = !!G.pausedAt;
+    const set = (sel, prop, v) => { const n = el.querySelector(sel); if (n && n[prop] !== v) n[prop] = v; };
+    const cls = `guide g-${sg.k}${paused ? ' paused' : ''}`;
+    if (el.className !== cls) el.className = cls;
+    el.querySelectorAll('.g-steps i').forEach((n, i) => { const c = steps[i].done ? 'ok' : steps[i] === cur ? 'now' : ''; if (n.className !== c) n.className = c; });
+    const label = paused ? 'IN PAUSA' : sg.k === 'work' ? (sg.arm ? sg.arm.toUpperCase() : 'VAI') : sg.k === 'pause' ? `PAUSA · poi ${sg.nextSt.tr}` : sg.sw ? `CAMBIA BRACCIO: ${sg.arm.toUpperCase()}` : sg.arm ? `PRONTO · ${sg.arm.toUpperCase()}` : 'PRONTO';
+    set('.g-label', 'textContent', label);
+    set('.g-big', 'innerHTML', sg.k === 'work' ? `${Math.min(sg.reps, Math.floor(t / S.tempo) + 1)}<small>/${sg.reps}</small>` : String(Math.ceil(left)));
+    const bar = el.querySelector('.g-bar i'); if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / sg.dur))})`;
+    set('.g-hint', 'textContent', paused ? 'Tocca lo schermo per riprendere' : 'Tocca un punto qualsiasi per mettere in pausa');
   }
   function guidedPause() {
     if (!G) return;
@@ -566,27 +589,31 @@
   function guidedEnd(finished) {
     if (!G) return;
     clearInterval(G.iv);
-    const { ei, cyc } = G; G = null;
+    const { ei, cycs } = G; G = null;
     $('#guide').hidden = true; $('#guide').innerHTML = '';
+    document.body.classList.remove('guiding');
     const sx = S.active.exercises[ei], ex = EX[sx.exId];
     save();
     const nxt = ladderNext(sx);
+    // un braccio alla volta: finito un braccio si passa subito all'altro (il primo intanto recupera)
+    if (finished && ex.unilateral && nxt) { guidedStart(ei, cycs); return; }
     if (finished) {
       tone(1320, 0.15, 0.4); tone(1760, 0.3, 0.4, 0.18); buzz([200, 100, 200]);
-      startTimer(ex.rest, nxt ? `Recupero · poi ciclo ${nxt.cyc}` : 'Prossimo esercizio', nxt ? ei : null);
-      guidedReview(ei, cyc);
+      startTimer(ex.rest, nxt ? `Recupero · poi ${cycName(sx.sets, nxt.cyc).toLowerCase()}` : 'Prossimo esercizio', nxt ? ei : null);
     }
+    if (cycs.some(c => sx.sets.some(x => x.cyc === c && x.done))) guidedReview(ei, cycs, !finished);
     afterSet(sx, ei);
   }
   // a fine ciclo, a pesi appoggiati: conferma o correggi il gradino dove ti sei fermato
-  function guidedReview(ei, cyc) {
+  function guidedReview(ei, cycs, stopped = false) {
     const sx = S.active.exercises[ei];
-    const steps = sx.sets.filter(x => x.type === 'ladder' && x.cyc === cyc);
+    const all = sx.sets.filter(x => x.type === 'ladder' && cycs.includes(x.cyc));
+    let steps = all;
     const m = $('#modal');
     const draw = () => {
-      m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h3>Ciclo ${cyc} finito</h3>
-        <p>Sei riuscito a fare tutti i gradini? Se ti sei fermato prima, tocca il gradino dove hai ceduto.</p>
-        <div class="lad-steps review">${steps.map((x, i) => `<button class="${x.done ? (x.r < x.tr ? 'miss' : 'ok') : 'skip'}" data-i="${i}">${x.done ? x.r : '—'}<small>${x.tr}</small></button>`).join('')}</div>
+      m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h3>${stopped ? 'Scala interrotta' : cycs.length > 1 ? 'Scala finita' : esc(cycName(sx.sets, cycs[0])) + ' finito'}</h3>
+        <p>${stopped ? 'I gradini completati sono salvati e puoi ripartire dal successivo. ' : ''}Se ti sei fermato prima, tocca il gradino dove hai ceduto.</p>
+        ${cycs.map(c => `${cycs.length > 1 ? `<p class="small muted review-h">${esc(cycName(sx.sets, c))}</p>` : ''}<div class="lad-steps review">${all.map((x, i) => x.cyc !== c ? '' : `<button class="${x.done ? (x.r < x.tr ? 'miss' : 'ok') : 'skip'}" data-i="${i}">${x.done ? x.r : '—'}<small>${x.tr}</small></button>`).join('')}</div>`).join('')}
         <div class="row"><button class="btn primary" data-a="ok">Confermo</button></div></div>`;
     };
     draw(); m.hidden = false;
@@ -602,6 +629,7 @@
       if (b?.dataset.n != null) {
         const k = Number(b.dataset.i), n = Number(b.dataset.n);
         steps.forEach((x, i) => {
+          if (x.cyc !== steps[k].cyc) return; // la correzione vale solo per quel braccio/ciclo
           if (i < k) { if (!x.done) Object.assign(x, { done: true, w: sx.lw, r: x.tr, rir: null, skip: false }); }
           else if (i === k) Object.assign(x, { done: true, w: sx.lw, r: n, rir: null, skip: false });
           else if (n < steps[k].tr) Object.assign(x, { done: false, skip: true });
@@ -682,7 +710,7 @@
       const sx = S.active.exercises[t.ladder];
       const cycStart = !sx.sets.some(x => x.cyc === lNext.cyc && (x.done || x.skip));
       const auto = sx.guided && cycStart;
-      $('#t-lad').textContent = auto ? `▶ Ciclo ${lNext.cyc}` : `✓ Fatte ${lNext.tr}`;
+      $('#t-lad').textContent = auto ? `▶ ${cycShort(sx.sets, lNext.cyc)}` : `✓ Fatte ${lNext.tr}`;
       $('#t-lad').dataset.act = auto ? 'lad-auto' : 'lad-done';
       $('#t-lad').dataset.e = t.ladder;
     }
@@ -820,7 +848,7 @@
       if (CARENTI.includes(ex.muscle)) weak += setEq(e.sets);
       if (ex.technique === 'ladder') {
         const lad = e.sets.filter(x => x.type === 'ladder' && x.done);
-        if (lad.length >= LADDER(ex).length * (ex.cycles || 2) && lad.every(x => x.r >= (x.tr ?? 0))) perfect++;
+        if (lad.length >= LADDER(ex).length * BLOCKS(ex) && lad.every(x => x.r >= (x.tr ?? 0))) perfect++;
       }
     }
     const weigh = new Set(S.body.filter(b => monthKey(new Date(b.d + 'T12:00')) === k).map(b => b.d)).size;
@@ -920,10 +948,12 @@
     const totN = sx.sets.filter(s => !s.skip).length;
     const complete = sx.sets.every(s => s.done || s.skip);
     const lastTxt = !sug.last ? '' : sug.last.ladder
-      ? `${kg(sug.last.work[0].w)} kg · ` + [...new Set(sug.last.work.map(s => s.cyc))].map(c => `ciclo ${c}: ${sug.last.work.filter(s => s.cyc === c).map(s => s.r).join('-')}`).join(' · ')
+      ? `${kg(sug.last.work[0].w)} kg · ` + [...new Set(sug.last.work.map(s => s.cyc))].map(c => `${cycShort(sug.last.work, c)}: ${sug.last.work.filter(s => s.cyc === c).map(s => s.r).join('-')}`).join(' · ')
       : sug.last.sets.map(s => `${kg(s.w)}×${s.r}${s.type === 'drop' ? 'ˢ' : ''}`).join(' · ');
     const target = isLadder
-      ? `${ex.cycles || 2} cicli · gradini ${LADDER(ex).join('-')} rip. · ${ex.miniRest || 15} s tra i gradini · ${mmss(ex.rest)} tra i cicli`
+      ? ex.unilateral
+        ? `${ex.cycles || 2} cicli per braccio · gradini ${LADDER(ex).join('-')} rip. · ${ex.miniRest || 15} s tra i gradini · tutta la scala con il sinistro, poi con il destro`
+        : `${ex.cycles || 2} cicli · gradini ${LADDER(ex).join('-')} rip. · ${ex.miniRest || 15} s tra i gradini · ${mmss(ex.rest)} tra i cicli`
       : `${ex.technique === 'myo' ? `1 attivazione + ${ex.sets - 1} mini` : ex.sets + ' serie'} · ${ex.reps[0]}–${ex.reps[1]} reps · RIR ${tr(ex)} · rec. ${mmss(ex.rest)}`;
     const rows = sx.sets.map((s, si) => {
       let head = '';
@@ -961,7 +991,9 @@
       <li>Usa <b>${w != null ? kg(w) + ' kg' : 'lo stesso peso'}</b> per tutti i gradini${w == null ? ': uno con cui faresti 12–15 ripetizioni in una serie normale' : ''}.</li>
       <li>Fai <b>${steps.join(', ')}</b> ripetizioni, con <b>${ex.miniRest || 15} secondi</b> di pausa tra un gradino e l’altro: il timer parte da solo.</li>
       <li>Se a un gradino non arrivi alle ripetizioni previste, scrivi quante ne hai fatte: il ciclo si chiude lì.</li>
-      <li>Dopo il ciclo <b>recupero ${mmss(ex.rest)}</b>, poi ripeti: in tutto <b>${cycles} cicli</b>.</li>
+      ${ex.unilateral
+        ? `<li>Un braccio alla volta: <b>tutta la scala con il sinistro, poi subito con il destro</b>. Mentre un braccio lavora l’altro recupera, quindi non serve altra pausa. In tutto <b>${cycles} cicli per braccio</b>: sinistro, destro, sinistro, destro.</li>`
+        : `<li>Dopo il ciclo <b>recupero ${mmss(ex.rest)}</b>, poi ripeti: in tutto <b>${cycles} cicli</b>.</li>`}
     </ol><p>Quando completi tutti i gradini di entrambi i cicli, la volta dopo il peso sale da solo.</p></div>`;
   }
   function renderCard(ei) {
