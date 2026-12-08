@@ -1,6 +1,6 @@
 // Offline: prova prima la rete (così vedi subito gli aggiornamenti);
 // se non c'è segnale o è troppo lento, usa la copia salvata.
-const CACHE = 'palestra-v21';
+const CACHE = 'palestra-v34';
 const TIMEOUT = 2500;
 
 // legge la scheda per salvare in anticipo anche le foto degli esercizi
@@ -10,7 +10,7 @@ const IMGS = [];
 (self.PROGRAM?.days || []).forEach(d => d.exercises.forEach(e => {
   if (e.img) IMGS.push(`img/${e.img}-0.jpg`, `img/${e.img}-1.jpg`);
 }));
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'program.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'program.js', 'diet.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', ...new Set(IMGS)];
 
 self.addEventListener('install', e => {
